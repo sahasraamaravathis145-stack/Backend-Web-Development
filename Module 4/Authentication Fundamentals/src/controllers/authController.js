@@ -1,0 +1,49 @@
+
+const authService = require('../services/authService');
+
+async function register(req, res, next) {
+  try {
+    const user = await authService.register(req.body || {});
+
+    return res.status(201).json({
+      data: user
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({
+        error: {
+          code: error.code,
+          message: error.message
+        }
+      });
+    }
+
+    return next(error);
+  }
+}
+
+async function login(req, res, next) {
+  try {
+    const user = await authService.login(req.body || {});
+
+    return res.status(200).json({
+      data: user
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({
+        error: {
+          code: error.code,
+          message: error.message
+        }
+      });
+    }
+
+    return next(error);
+  }
+}
+
+module.exports = {
+  register,
+  login
+};
