@@ -1,3 +1,4 @@
+
 'use strict';
 
 // ─── YOUR FILE — implement this ───────────────────────────────────────────────
@@ -20,14 +21,66 @@
 //  5. Acknowledge: res.status(200).json({ status: 'received' })
 //     Then call handleEvent(event) inside setImmediate(() => { ... })
 
+const crypto = require('crypto');
 const { handleEvent } = require('./eventHandlers');
+
+const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
 
 // TODO: implement
 
 const _processedIds = new Set();
 
 async function handleWebhook(req, res) {
-  res.status(501).json({ error: 'not implemented' });
+  // Step 1: Verify signature
+  const signature = req.headers['x-webhook-signature'];
+
+  if (!signature || !signature.startsWith('sha256=') || !WEBHOOK_SECRET) {
+    return res.status(401).json({ error: 'Invalid signature' });
+  }
+
+  const received = signature.slice(7);
+
+  if (!/^[a-f0-9]{64}$/i.test(received)) {
+    return res.status(401).json({ error: 'Invalid signature' });
+  }
+
+  const expected = crypto
+    .createHmac('sha256', WEBHOOK_SECRET)
+    .update(req.body)
+    .digest('hex');
+
+  const expectedBuffer = Buffer.from(expected, 'hex');
+  const receivedBuffer = Buffer.from(received, 'hex');
+
+  if (!crypto.timingSafeEqual(expectedBuffer, receivedBuffer)) {
+    return res.status(401).json({ error: 'Invalid signature' });
+  }
+
+  // Step 2: Parse body
+  let event;
+
+  try {
+    event = JSON.parse(req.body);
+  } catch (error) {
+    return res.status(400).json({ error: 'Invalid JSON body' });
+  }
+
+  // Step 3: Idempotency
+  if (_processedIds.has(event.id)) {
+    return res.status(200).json({ status: 'already_processed' });
+  }
+
+  // Step 4: Mark as processed
+  _processedIds.add(event.id);
+
+  // Step 5: Acknowledge and process asynchronously
+  res.status(200).json({ status: 'received' });
+
+  setImmediate(() => {
+    handleEvent(event).catch((error) => {
+      console.error('Error processing webhook event:', error);
+    });
+  });
 }
 
 module.exports = { handleWebhook, _processedIds };
